@@ -1,0 +1,35 @@
+# Backend Contributor Conventions
+
+Follow these conventions when adding features to `farm-management-api`.
+
+## How to Add a Module
+
+Complete every item in order for each new domain module (for example `inventory`):
+
+1. **Validator** (`src/validators/<feature>.validator.ts`): Define Zod schemas for `body`, `query`, and `params` using helpers from `src/validators/common.ts` and `src/utils/pagination.ts`.
+2. **Service** (`src/services/<feature>.service.ts`): Implement all business logic and Prisma queries. Never import `express` in a service.
+3. **Controller** (`src/controllers/<feature>.controller.ts`): Keep controllers thin — read validated inputs via `getValidated()`, call the service, and return responses with `sendSuccess`, `sendCreated`, or `sendNoContent`.
+4. **Route** (`src/routes/<feature>.routes.ts`): Wire auth/RBAC middleware, `validate(...)`, and controller handlers, then mount the router on `apiV1Router` in `src/routes/v1.routes.ts`.
+5. **OpenAPI Docs** (`src/docs/<feature>.docs.ts`): Register every endpoint with `registerRoute()` using the module's Zod schemas and import the file in `src/config/openapi.ts`.
+6. **Tests**: Add unit tests in `tests/unit/` and integration tests in `tests/integration/`.
+7. **Documentation**: Verify `/api/docs` renders the new endpoints with examples and update `README.md` if new env vars or scripts were added.
+
+## Naming Conventions
+
+- **Files**: `<feature>.<type>.ts` (for example `inventory.validator.ts`, `inventory.service.ts`, `inventory.controller.ts`, `inventory.routes.ts`, `inventory.docs.ts`).
+- **Imports**: ESM relative imports with explicit `.js` extensions (no path aliases).
+- **Types**: Strict TypeScript with zero `any`; use `unknown` and explicit narrowing.
+
+## Engineering Rules
+
+- **No business logic in controllers**: Controllers only bridge HTTP and services.
+- **Always validate inputs**: Every endpoint accepting `body`, `query`, or `params` must use the `validate()` middleware and read parsed values via `getValidated<T>(req, target)`. Never assign back onto `req.query` (read-only getter in Express 5).
+- **Never return raw Prisma errors**: Throw `AppError` subclasses (`NotFoundError`, `ConflictError`, `BadRequestError`, etc.) or let `errorHandlerMiddleware` normalize known Prisma errors (`P2002`, `P2025`). Never leak stack traces, SQL, or column names.
+- **Money and quantity types**: Validate money with `moneySchema` (non-negative, max 2 decimals, default currency `GHS` / GH₵) and quantities with `quantitySchema` (positive, max 3 decimals). Map monetary values to Prisma `Decimal` in the persistence layer.
+- **Every endpoint documented**: Never hand-write OpenAPI JSON/YAML; register routes from Zod schemas in `src/docs/`.
+- **Standard error responses required**: Every Swagger route registration in `src/docs/` must spread `...standardErrorResponses` from `src/docs/common.ts` into its `responses` object (adding any endpoint-specific status codes like `503` alongside it).
+- **Comprehensive endpoint tests**: Every feature endpoint must be tested for:
+  - Success path
+  - Validation failure (`422`)
+  - Authentication failure (`401`)
+  - Permission / tenant authorization failure (`403`)
