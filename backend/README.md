@@ -104,34 +104,40 @@ npm run db:down
 
 Copy `.env.example` to `.env` before running locally. Node.js 22 loads `.env` natively via `--env-file=.env` (used by `npm run dev` and `npm start`).
 
-| Variable                   | Default                                  | Required    | Purpose                                                                                  |
-| -------------------------- | ---------------------------------------- | ----------- | ---------------------------------------------------------------------------------------- |
-| `NODE_ENV`                 | `development`                            | No          | Runtime environment (`development`, `test`, `production`)                                |
-| `PORT`                     | `4000`                                   | No          | HTTP port the server listens on                                                          |
-| `APP_URL`                  | `http://localhost:4000`                  | No          | Public base URL of the API                                                               |
-| `CORS_ORIGINS`             | `http://localhost:5173`                  | No          | Comma-separated allowed CORS origins (no `*` and HTTPS only except localhost in prod)    |
-| `TRUST_PROXY`              | `0`                                      | No          | Number of trusted reverse proxies (`1` recommended in production)                        |
-| `DATABASE_URL`             | —                                        | Yes         | PostgreSQL connection string (`postgresql://` or `postgres://`)                          |
-| `LOG_LEVEL`                | `info`                                   | No          | Pino log level (`fatal`..`trace`, `silent`); defaults to `silent` in `test` unless unset |
-| `TZ`                       | `Africa/Accra`                           | No          | Default timezone                                                                         |
-| `JWT_ACCESS_SECRET`        | —                                        | Yes         | Access token signing secret (min 32 chars, differs from refresh, no `change-me` in prod) |
-| `JWT_REFRESH_SECRET`       | —                                        | Yes         | Refresh token signing secret (min 32 chars, differs from access, no `change-me` in prod) |
-| `ACCESS_TOKEN_TTL_MINUTES` | `15`                                     | No          | Access token lifetime in minutes                                                         |
-| `REFRESH_TOKEN_TTL_DAYS`   | `7`                                      | No          | Refresh token lifetime in days                                                           |
-| `COOKIE_DOMAIN`            | —                                        | No          | Optional cookie domain for auth cookies                                                  |
-| `COOKIE_SECURE`            | `true` in production, `false` otherwise  | No          | `Secure` cookie attribute (must be `true` in production)                                 |
-| `RATE_LIMIT_WINDOW_MS`     | `900000`                                 | No          | Global rate-limit window in milliseconds                                                 |
-| `RATE_LIMIT_MAX`           | `300`                                    | No          | Max general requests per IP per window                                                   |
-| `AUTH_RATE_LIMIT_MAX`      | `10`                                     | No          | Max auth requests per IP per window                                                      |
-| `ARGON2_MEMORY_KIB`        | `19456`                                  | No          | Argon2id memory cost in KiB                                                              |
-| `ARGON2_TIME_COST`         | `2`                                      | No          | Argon2id iterations                                                                      |
-| `ARGON2_PARALLELISM`       | `1`                                      | No          | Argon2id parallelism degree                                                              |
-| `EMAIL_PROVIDER`           | `console`                                | No          | Email delivery provider (`console`, `resend`, `brevo`)                                   |
-| `EMAIL_API_KEY`            | —                                        | Conditional | Required when `EMAIL_PROVIDER` is not `console`                                          |
-| `EMAIL_FROM`               | `Farm Management <no-reply@example.com>` | No          | Default `From` address for outgoing emails                                               |
-| `RUN_WORKER_IN_PROCESS`    | `false`                                  | No          | Run background job worker inside the API process                                         |
-| `SWAGGER_ENABLED`          | `false` in production, `true` otherwise  | No          | Enable Swagger UI documentation                                                          |
-| `REDIS_URL`                | —                                        | No          | Optional Redis URL reserved for future Socket.IO adapter                                 |
+| Variable                     | Default                                  | Required    | Purpose                                                                                     |
+| ---------------------------- | ---------------------------------------- | ----------- | ------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                   | `development`                            | No          | Runtime environment (`development`, `test`, `production`)                                   |
+| `PORT`                       | `4000`                                   | No          | HTTP port the server listens on                                                             |
+| `APP_URL`                    | `http://localhost:4000`                  | No          | Public base URL of the API                                                                  |
+| `FRONTEND_URL`               | `http://localhost:5173`                  | No          | Public frontend URL used to build email links (HTTPS or localhost in prod)                  |
+| `CORS_ORIGINS`               | `http://localhost:5173`                  | No          | Comma-separated allowed CORS origins (no `*` and HTTPS only except localhost in prod)       |
+| `TRUST_PROXY`                | `0`                                      | No          | Number of trusted reverse proxies (`1` recommended in production)                           |
+| `DATABASE_URL`               | —                                        | Yes         | PostgreSQL connection string (`postgresql://` or `postgres://`)                             |
+| `LOG_LEVEL`                  | `info`                                   | No          | Pino log level (`fatal`..`trace`, `silent`); defaults to `silent` in `test` unless unset    |
+| `TZ`                         | `Africa/Accra`                           | No          | Default timezone                                                                            |
+| `JWT_ACCESS_SECRET`          | —                                        | Yes         | Access token signing secret (min 32 chars, differs from refresh, no `change-me` in prod)    |
+| `JWT_REFRESH_SECRET`         | —                                        | Yes         | Refresh token signing secret (min 32 chars, differs from access, no `change-me` in prod)    |
+| `ACCESS_TOKEN_TTL_MINUTES`   | `15`                                     | No          | Access token lifetime in minutes                                                            |
+| `REFRESH_TOKEN_TTL_DAYS`     | `7`                                      | No          | Refresh token lifetime in days                                                              |
+| `PASSWORD_RESET_TTL_MINUTES` | `60`                                     | No          | Password reset token lifetime in minutes (range 5–1440)                                     |
+| `INVITATION_TTL_DAYS`        | `7`                                      | No          | Invitation token lifetime in days (range 1–30)                                              |
+| `LOGIN_MAX_FAILED_ATTEMPTS`  | `5`                                      | No          | Max failed login attempts before account lock (range 3–20)                                  |
+| `LOGIN_LOCK_MINUTES`         | `15`                                     | No          | Account lock duration in minutes after failed logins (range 1–1440)                         |
+| `COOKIE_DOMAIN`              | —                                        | No          | Optional cookie domain for auth cookies                                                     |
+| `COOKIE_SECURE`              | `true` in production, `false` otherwise  | No          | `Secure` cookie attribute (must be `true` in production)                                    |
+| `COOKIE_SAMESITE`            | `lax`                                    | No          | `SameSite` cookie attribute (`lax`, `strict`, `none`); `none` requires `COOKIE_SECURE=true` |
+| `RATE_LIMIT_WINDOW_MS`       | `900000`                                 | No          | Global rate-limit window in milliseconds                                                    |
+| `RATE_LIMIT_MAX`             | `300`                                    | No          | Max general requests per IP per window                                                      |
+| `AUTH_RATE_LIMIT_MAX`        | `10`                                     | No          | Max auth requests per IP per window                                                         |
+| `ARGON2_MEMORY_KIB`          | `19456`                                  | No          | Argon2id memory cost in KiB (min 19456 in production)                                       |
+| `ARGON2_TIME_COST`           | `2`                                      | No          | Argon2id iterations (min 2 in production)                                                   |
+| `ARGON2_PARALLELISM`         | `1`                                      | No          | Argon2id parallelism degree                                                                 |
+| `EMAIL_PROVIDER`             | `console`                                | No          | Email delivery provider (`console`, `resend`, `brevo`; not `console` in production)         |
+| `EMAIL_API_KEY`              | —                                        | Conditional | Required when `EMAIL_PROVIDER` is not `console`                                             |
+| `EMAIL_FROM`                 | `Farm Management <no-reply@example.com>` | No          | Default `From` address for outgoing emails                                                  |
+| `RUN_WORKER_IN_PROCESS`      | `false`                                  | No          | Run background job worker inside the API process                                            |
+| `SWAGGER_ENABLED`            | `false` in production, `true` otherwise  | No          | Enable Swagger UI documentation                                                             |
+| `REDIS_URL`                  | —                                        | No          | Optional Redis URL reserved for future Socket.IO adapter                                    |
 
 ## Response Format and Errors
 

@@ -25,6 +25,32 @@ export default [
     },
   },
   {
+    files: ['src/**/*.ts'],
+    ignores: [
+      'src/config/**',
+      'src/services/auth/**',
+      'src/services/audit.service.ts',
+      'src/services/health.service.ts',
+      'src/middlewares/authenticate.ts',
+      'src/server.ts',
+      'src/jobs/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: 'config/database\\.js$',
+              message:
+                'Use tenantDb(farmId) for tenant data. getPrisma() is allowed only for pre-authentication lookups and infrastructure',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['prisma/**/*.ts'],
     rules: {
       'no-console': 'off',

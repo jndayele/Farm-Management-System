@@ -37,3 +37,29 @@ Complete every item in order for each new domain module (for example `inventory`
 ## Data access rule
 
 All service code reading or writing tenant tables must use `tenantDb(farmId)` from `src/config/tenantDatabase.ts`. Never import `getPrisma()` in services for tenant data. `tenantDb` automatically scopes queries to the farm, hides soft-deleted rows by default, blocks append-only mutations and disallowed hard deletes, and blocks raw SQL. `includeDeleted` is reserved for admin or audit flows. Nested writes are not rewritten and rely on the database's composite foreign keys for cross-tenant protection. See the "Tenant-scoped client" section in `docs/DATABASE.md` for the full behavior and blocked operation list.
+
+## Data access rule, part 2
+
+ESLint enforces the tenant data access rule with `no-restricted-imports` on `src/**/*.ts`. Importing any path ending in `config/database.js` fails lint with:
+
+> Use tenantDb(farmId) for tenant data. getPrisma() is allowed only for pre-authentication lookups and infrastructure
+
+Only infrastructure and pre-authentication code is exempt from this rule:
+
+- `src/config/**`
+- `src/services/auth/**`
+- `src/services/audit.service.ts`
+- `src/services/health.service.ts`
+- `src/middlewares/authenticate.ts`
+- `src/server.ts`
+- `src/jobs/**`
+
+All other application code must access tenant tables through `tenantDb(farmId)`.
+
+## Auditing
+
+Use `recordAudit` and `recordAuditSafe` from `src/services/audit.service.ts` with actions from `src/constants/auditActions.ts`. Actions that must be audited include anything touching stock, expenses, sales, users, permissions, or overrides.
+
+- Call `recordAudit` inside the same database transaction as the business write so an audit failure rolls the business action back. `recordAudit` throws on failure and accepts a tenant transaction client.
+- Call `recordAuditSafe` for security events such as failed logins, where an audit failure must not block the response. It logs the error at error level without payload values and never throws.
+- Never put secrets in audit payloads. `before`, `after`, and `metadata` are redacted automatically for keys containing `password`, `token`, `secret`, `apikey`, `authorization`, or `cookie`, and oversize payloads are replaced with a truncation marker, but callers must still avoid logging or returning credentials, tokens, hashes, or API keys.

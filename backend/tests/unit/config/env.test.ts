@@ -18,6 +18,7 @@ describe('env configuration', () => {
     expect(env.NODE_ENV).toBe('development');
     expect(env.PORT).toBe(4000);
     expect(env.APP_URL).toBe('http://localhost:4000');
+    expect(env.FRONTEND_URL).toBe('http://localhost:5173');
     expect(env.CORS_ORIGINS).toEqual(['http://localhost:5173']);
     expect(env.TRUST_PROXY).toBe(0);
     expect(env.DATABASE_URL).toBe(VALID_MINIMAL_ENV.DATABASE_URL);
@@ -25,8 +26,13 @@ describe('env configuration', () => {
     expect(env.TZ).toBe('Africa/Accra');
     expect(env.ACCESS_TOKEN_TTL_MINUTES).toBe(15);
     expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(7);
+    expect(env.PASSWORD_RESET_TTL_MINUTES).toBe(60);
+    expect(env.INVITATION_TTL_DAYS).toBe(7);
+    expect(env.LOGIN_MAX_FAILED_ATTEMPTS).toBe(5);
+    expect(env.LOGIN_LOCK_MINUTES).toBe(15);
     expect(env.COOKIE_DOMAIN).toBeUndefined();
     expect(env.COOKIE_SECURE).toBe(false);
+    expect(env.COOKIE_SAMESITE).toBe('lax');
     expect(env.RATE_LIMIT_WINDOW_MS).toBe(900000);
     expect(env.RATE_LIMIT_MAX).toBe(300);
     expect(env.AUTH_RATE_LIMIT_MAX).toBe(10);
@@ -153,9 +159,70 @@ describe('env configuration', () => {
       ...VALID_MINIMAL_ENV,
       NODE_ENV: 'production',
       CORS_ORIGINS: 'https://farm.example.com',
+      EMAIL_PROVIDER: 'resend',
+      EMAIL_API_KEY: 'test-email-api-key',
     });
     expect(prodEnv.COOKIE_SECURE).toBe(true);
     expect(prodEnv.SWAGGER_ENABLED).toBe(false);
+  });
+
+  it('validates ranges for login, lockout, password reset, and invitation settings', () => {
+    expect(() => parseEnv({ ...VALID_MINIMAL_ENV, LOGIN_MAX_FAILED_ATTEMPTS: '2' })).toThrow(
+      /LOGIN_MAX_FAILED_ATTEMPTS/,
+    );
+    expect(() => parseEnv({ ...VALID_MINIMAL_ENV, LOGIN_MAX_FAILED_ATTEMPTS: '21' })).toThrow(
+      /LOGIN_MAX_FAILED_ATTEMPTS/,
+    );
+    expect(() => parseEnv({ ...VALID_MINIMAL_ENV, LOGIN_LOCK_MINUTES: '0' })).toThrow(
+      /LOGIN_LOCK_MINUTES/,
+    );
+    expect(() => parseEnv({ ...VALID_MINIMAL_ENV, LOGIN_LOCK_MINUTES: '1441' })).toThrow(
+      /LOGIN_LOCK_MINUTES/,
+    );
+    expect(() => parseEnv({ ...VALID_MINIMAL_ENV, PASSWORD_RESET_TTL_MINUTES: '4' })).toThrow(
+      /PASSWORD_RESET_TTL_MINUTES/,
+    );
+    expect(() => parseEnv({ ...VALID_MINIMAL_ENV, PASSWORD_RESET_TTL_MINUTES: '1441' })).toThrow(
+      /PASSWORD_RESET_TTL_MINUTES/,
+    );
+    expect(() => parseEnv({ ...VALID_MINIMAL_ENV, INVITATION_TTL_DAYS: '0' })).toThrow(
+      /INVITATION_TTL_DAYS/,
+    );
+    expect(() => parseEnv({ ...VALID_MINIMAL_ENV, INVITATION_TTL_DAYS: '31' })).toThrow(
+      /INVITATION_TTL_DAYS/,
+    );
+
+    const validBoundaries = parseEnv({
+      ...VALID_MINIMAL_ENV,
+      LOGIN_MAX_FAILED_ATTEMPTS: '3',
+      LOGIN_LOCK_MINUTES: '1',
+      PASSWORD_RESET_TTL_MINUTES: '5',
+      INVITATION_TTL_DAYS: '1',
+    });
+    expect(validBoundaries.LOGIN_MAX_FAILED_ATTEMPTS).toBe(3);
+    expect(validBoundaries.LOGIN_LOCK_MINUTES).toBe(1);
+    expect(validBoundaries.PASSWORD_RESET_TTL_MINUTES).toBe(5);
+    expect(validBoundaries.INVITATION_TTL_DAYS).toBe(1);
+  });
+
+  it('requires COOKIE_SECURE when COOKIE_SAMESITE is "none" in any environment', () => {
+    expect(() =>
+      parseEnv({
+        ...VALID_MINIMAL_ENV,
+        NODE_ENV: 'development',
+        COOKIE_SAMESITE: 'none',
+        COOKIE_SECURE: 'false',
+      }),
+    ).toThrow(/COOKIE_SAMESITE/);
+
+    const secureSameSiteNone = parseEnv({
+      ...VALID_MINIMAL_ENV,
+      NODE_ENV: 'development',
+      COOKIE_SAMESITE: 'none',
+      COOKIE_SECURE: 'true',
+    });
+    expect(secureSameSiteNone.COOKIE_SAMESITE).toBe('none');
+    expect(secureSameSiteNone.COOKIE_SECURE).toBe(true);
   });
 
   describe('production rules', () => {
@@ -163,6 +230,8 @@ describe('env configuration', () => {
       ...VALID_MINIMAL_ENV,
       NODE_ENV: 'production',
       CORS_ORIGINS: 'https://app.farm.example.com,http://localhost:5173',
+      EMAIL_PROVIDER: 'resend',
+      EMAIL_API_KEY: 'test-email-api-key',
     };
 
     it('accepts valid production configuration with https and localhost origins', () => {
@@ -212,6 +281,74 @@ describe('env configuration', () => {
           JWT_REFRESH_SECRET: 'change-me-refresh-secret-key-at-least-32-chars',
         }),
       ).toThrow(/JWT_REFRESH_SECRET/);
+    });
+
+    it('fails in production when EMAIL_PROVIDER is "console"', () => {
+      expect(() =>
+        parseEnv({
+          ...VALID_PROD_ENV,
+          EMAIL_PROVIDER: 'console',
+        }),
+      ).toThrow(/EMAIL_PROVIDER/);
+    });
+
+    it('fails in production when FRONTEND_URL is http and not localhost', () => {
+      expect(() =>
+        parseEnv({
+          ...VALID_PROD_ENV,
+          FRONTEND_URL: 'http://farm.example.com',
+        }),
+      ).toThrow(/FRONTEND_URL/);
+
+      const localhostFrontend = parseEnv({
+        ...VALID_PROD_ENV,
+        FRONTEND_URL: 'http://localhost:5173',
+      });
+      expect(localhostFrontend.FRONTEND_URL).toBe('http://localhost:5173');
+
+      const httpsFrontend = parseEnv({
+        ...VALID_PROD_ENV,
+        FRONTEND_URL: 'https://farm.example.com',
+      });
+      expect(httpsFrontend.FRONTEND_URL).toBe('https://farm.example.com');
+    });
+
+    it('fails in production when Argon2 settings are weaker than required', () => {
+      expect(() =>
+        parseEnv({
+          ...VALID_PROD_ENV,
+          ARGON2_MEMORY_KIB: '4096',
+        }),
+      ).toThrow(/ARGON2_MEMORY_KIB/);
+
+      expect(() =>
+        parseEnv({
+          ...VALID_PROD_ENV,
+          ARGON2_TIME_COST: '1',
+        }),
+      ).toThrow(/ARGON2_TIME_COST/);
+    });
+
+    it('reports new rule violations by variable name without echoing values', () => {
+      const insecureFrontend = 'http://insecure-frontend.example.com';
+      let errorMessage = '';
+      try {
+        parseEnv({
+          ...VALID_PROD_ENV,
+          EMAIL_PROVIDER: 'console',
+          FRONTEND_URL: insecureFrontend,
+          ARGON2_MEMORY_KIB: '1024',
+          ARGON2_TIME_COST: '1',
+        });
+      } catch (error) {
+        errorMessage = error instanceof Error ? error.message : String(error);
+      }
+
+      expect(errorMessage).toContain('EMAIL_PROVIDER');
+      expect(errorMessage).toContain('FRONTEND_URL');
+      expect(errorMessage).toContain('ARGON2_MEMORY_KIB');
+      expect(errorMessage).toContain('ARGON2_TIME_COST');
+      expect(errorMessage).not.toContain(insecureFrontend);
     });
   });
 

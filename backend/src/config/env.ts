@@ -3,6 +3,7 @@ import { z } from 'zod';
 const NODE_ENV_VALUES = ['development', 'test', 'production'] as const;
 const LOG_LEVEL_VALUES = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 const EMAIL_PROVIDER_VALUES = ['console', 'resend', 'brevo'] as const;
+const COOKIE_SAMESITE_VALUES = ['lax', 'strict', 'none'] as const;
 
 function optionalNonEmptyString(val: unknown): unknown {
   if (typeof val === 'string' && val.trim() === '') {
@@ -105,6 +106,10 @@ const rawEnvSchema = z.object({
     optionalNonEmptyString,
     z.url({ error: 'Must be a valid URL' }).default('http://localhost:4000'),
   ),
+  FRONTEND_URL: z.preprocess(
+    optionalNonEmptyString,
+    z.url({ error: 'Must be a valid URL' }).default('http://localhost:5173'),
+  ),
   CORS_ORIGINS: corsOriginsSchema,
   TRUST_PROXY: intFromEnv({ defaultValue: 0, min: 0 }),
   DATABASE_URL: z
@@ -130,8 +135,20 @@ const rawEnvSchema = z.object({
     .min(32, { error: 'Must be at least 32 characters' }),
   ACCESS_TOKEN_TTL_MINUTES: intFromEnv({ defaultValue: 15, min: 1 }),
   REFRESH_TOKEN_TTL_DAYS: intFromEnv({ defaultValue: 7, min: 1 }),
+  PASSWORD_RESET_TTL_MINUTES: intFromEnv({ defaultValue: 60, min: 5, max: 1440 }),
+  INVITATION_TTL_DAYS: intFromEnv({ defaultValue: 7, min: 1, max: 30 }),
+  LOGIN_MAX_FAILED_ATTEMPTS: intFromEnv({ defaultValue: 5, min: 3, max: 20 }),
+  LOGIN_LOCK_MINUTES: intFromEnv({ defaultValue: 15, min: 1, max: 1440 }),
   COOKIE_DOMAIN: z.preprocess(optionalNonEmptyString, z.string().optional()),
   COOKIE_SECURE: optionalBooleanFromEnv,
+  COOKIE_SAMESITE: z.preprocess(
+    optionalNonEmptyString,
+    z
+      .enum(COOKIE_SAMESITE_VALUES, {
+        error: 'Must be one of: lax, strict, none',
+      })
+      .default('lax'),
+  ),
   RATE_LIMIT_WINDOW_MS: intFromEnv({ defaultValue: 900000, min: 1 }),
   RATE_LIMIT_MAX: intFromEnv({ defaultValue: 300, min: 1 }),
   AUTH_RATE_LIMIT_MAX: intFromEnv({ defaultValue: 10, min: 1 }),
@@ -179,12 +196,52 @@ const envSchema = rawEnvSchema
       });
     }
 
+    if (data.COOKIE_SAMESITE === 'none' && !data.COOKIE_SECURE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SAMESITE'],
+        message: 'Requires COOKIE_SECURE to be true',
+      });
+    }
+
     if (data.NODE_ENV === 'production') {
       if (!data.COOKIE_SECURE) {
         ctx.addIssue({
           code: 'custom',
           path: ['COOKIE_SECURE'],
           message: 'Must be true in production',
+        });
+      }
+
+      if (data.EMAIL_PROVIDER === 'console') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EMAIL_PROVIDER'],
+          message: 'Must not be "console" in production',
+        });
+      }
+
+      if (!isAllowedProductionOrigin(data.FRONTEND_URL)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['FRONTEND_URL'],
+          message: 'Must be https (or localhost) in production',
+        });
+      }
+
+      if (data.ARGON2_MEMORY_KIB < 19456) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ARGON2_MEMORY_KIB'],
+          message: 'Must be at least 19456 in production',
+        });
+      }
+
+      if (data.ARGON2_TIME_COST < 2) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ARGON2_TIME_COST'],
+          message: 'Must be at least 2 in production',
         });
       }
 
