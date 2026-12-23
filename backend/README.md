@@ -139,6 +139,20 @@ Copy `.env.example` to `.env` before running locally. Node.js 22 loads `.env` na
 | `SWAGGER_ENABLED`            | `false` in production, `true` otherwise  | No          | Enable Swagger UI documentation                                                             |
 | `REDIS_URL`                  | —                                        | No          | Optional Redis URL reserved for future Socket.IO adapter                                    |
 
+## Email
+
+Outbound email is sent over each provider's HTTP API (never SMTP) using Node's built-in `fetch`, through the provider-based email service in `src/services/email/`.
+
+| `EMAIL_PROVIDER` | Description                                                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `console`        | Development default. Logs the recipient, subject, and plain-text body to the Pino development log; prints the body only when `NODE_ENV` is not `production`.                                      |
+| `resend`         | Sends via the [Resend](https://resend.com) HTTP API (`https://api.resend.com/emails`). Create an API key in the Resend dashboard under **API Keys** and set `EMAIL_API_KEY`.                      |
+| `brevo`          | Sends via the [Brevo](https://www.brevo.com) transactional email API (`https://api.brevo.com/v3/smtp/email`). Create an API key in Brevo under **SMTP & API → API Keys** and set `EMAIL_API_KEY`. |
+
+`EMAIL_FROM` accepts either a bare address (`no-reply@example.com`) or a display name format (`Farm Management <no-reply@example.com>`). Password reset and invitation links are built from `FRONTEND_URL` (trailing slashes are normalized).
+
+Production must use a real provider (`resend` or `brevo`) with a valid `EMAIL_API_KEY`; environment validation rejects `console` in production. Email links point to `FRONTEND_URL`, so configure it to the public frontend URL before going live.
+
 ## Response Format and Errors
 
 All API responses use a consistent JSON envelope:
