@@ -54,7 +54,7 @@ function buildActionBlock(url: string, label: string): { html: string; text: str
 }
 
 export function buildPasswordResetEmail(input: PasswordResetTemplateInput): EmailTemplateContent {
-  const expiresInMinutes = getEnv().PASSWORD_RESET_TTL_MINUTES;
+  const expiresInMinutes = getEnv().PASSWORD_RESET_TTL_MINUTES as unknown as number;
   const resetUrl = buildPasswordResetUrl(input.token);
   const escapedFirstName = escapeHtml(input.firstName);
   const action = buildActionBlock(resetUrl, 'Reset password');
@@ -82,7 +82,7 @@ If you did not request a password reset, you can safely ignore this email; your 
 }
 
 export function buildInvitationEmail(input: InvitationTemplateInput): EmailTemplateContent {
-  const expiresInDays = getEnv().INVITATION_TTL_DAYS;
+  const expiresInDays = getEnv().INVITATION_TTL_DAYS as unknown as number;
   const invitationUrl = buildInvitationUrl(input.token);
   const escapedInviterName = escapeHtml(input.inviterName);
   const escapedFarmName = escapeHtml(input.farmName);
