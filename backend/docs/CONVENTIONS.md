@@ -33,3 +33,7 @@ Complete every item in order for each new domain module (for example `inventory`
   - Validation failure (`422`)
   - Authentication failure (`401`)
   - Permission / tenant authorization failure (`403`)
+
+## Data access rule
+
+All service code reading or writing tenant tables must use `tenantDb(farmId)` from `src/config/tenantDatabase.ts`. Never import `getPrisma()` in services for tenant data. `tenantDb` automatically scopes queries to the farm, hides soft-deleted rows by default, blocks append-only mutations and disallowed hard deletes, and blocks raw SQL. `includeDeleted` is reserved for admin or audit flows. Nested writes are not rewritten and rely on the database's composite foreign keys for cross-tenant protection. See the "Tenant-scoped client" section in `docs/DATABASE.md` for the full behavior and blocked operation list.

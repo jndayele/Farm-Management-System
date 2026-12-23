@@ -3,8 +3,10 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
+    globalSetup: ['tests/setup/globalSetup.ts'],
     setupFiles: ['tests/setup/env.ts'],
     include: ['tests/**/*.test.ts'],
+    fileParallelism: false,
     testTimeout: 15000,
     coverage: {
       provider: 'v8',

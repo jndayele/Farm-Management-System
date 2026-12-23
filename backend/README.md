@@ -37,6 +37,8 @@ Local PostgreSQL 17 runs via Docker Compose (`docker-compose.yml`) and automatic
 - `farm_dev` — local development database
 - `farm_test` — integration test database (created by `docker/initdb/01-create-test-db.sql`)
 
+For the schema ERD, constraint catalogue, seeding behavior, and money/rounding rules, see [docs/DATABASE.md](docs/DATABASE.md).
+
 ```bash
 # Start PostgreSQL in the background
 npm run db:up
@@ -73,29 +75,30 @@ npm run db:down
 
 ## Scripts
 
-| Script                      | Description                                                |
-| --------------------------- | ---------------------------------------------------------- |
-| `npm run dev`               | Start the development server with `tsx watch`              |
-| `npm run build`             | Compile TypeScript into `dist/`                            |
-| `npm start`                 | Run the compiled server from `dist/server.js`              |
-| `npm run typecheck`         | Run strict TypeScript type-checking without emitting files |
-| `npm run lint`              | Lint the codebase with ESLint                              |
-| `npm run lint:fix`          | Lint and automatically fix issues with ESLint              |
-| `npm run format`            | Format files with Prettier                                 |
-| `npm run format:check`      | Verify formatting with Prettier                            |
-| `npm test`                  | Run all tests with Vitest                                  |
-| `npm run test:unit`         | Run unit tests (no database required)                      |
-| `npm run test:integration`  | Run integration tests (requires `farm_test` database)      |
-| `npm run test:e2e`          | Run end-to-end tests                                       |
-| `npm run test:coverage`     | Run tests with V8 coverage thresholds (80% minimum)        |
-| `npm run audit`             | Run `npm audit` at high severity level                     |
-| `npm run check`             | Run typecheck, lint, format check, and coverage tests      |
-| `npm run db:up`             | Start local PostgreSQL container via Docker Compose        |
-| `npm run db:down`           | Stop local PostgreSQL container                            |
-| `npm run db:generate`       | Generate Prisma Client                                     |
-| `npm run db:migrate:dev`    | Run Prisma development migrations                          |
-| `npm run db:migrate:deploy` | Apply Prisma migrations in production/CI                   |
-| `npm run db:studio`         | Open Prisma Studio                                         |
+| Script                      | Description                                                      |
+| --------------------------- | ---------------------------------------------------------------- |
+| `npm run dev`               | Start the development server with `tsx watch`                    |
+| `npm run build`             | Compile TypeScript into `dist/`                                  |
+| `npm start`                 | Run the compiled server from `dist/server.js`                    |
+| `npm run typecheck`         | Run strict TypeScript type-checking without emitting files       |
+| `npm run lint`              | Lint the codebase with ESLint                                    |
+| `npm run lint:fix`          | Lint and automatically fix issues with ESLint                    |
+| `npm run format`            | Format files with Prettier                                       |
+| `npm run format:check`      | Verify formatting with Prettier                                  |
+| `npm test`                  | Run all tests with Vitest                                        |
+| `npm run test:unit`         | Run unit tests (no database required)                            |
+| `npm run test:integration`  | Run integration tests (requires `farm_test` database)            |
+| `npm run test:e2e`          | Run end-to-end tests                                             |
+| `npm run test:coverage`     | Run tests with V8 coverage thresholds (80% minimum)              |
+| `npm run audit`             | Run `npm audit` at high severity level                           |
+| `npm run check`             | Run typecheck, lint, format check, and coverage tests            |
+| `npm run db:up`             | Start local PostgreSQL container via Docker Compose              |
+| `npm run db:down`           | Stop local PostgreSQL container                                  |
+| `npm run db:generate`       | Generate Prisma Client                                           |
+| `npm run db:migrate:dev`    | Run Prisma development migrations                                |
+| `npm run db:migrate:deploy` | Apply Prisma migrations in production/CI                         |
+| `npm run db:studio`         | Open Prisma Studio                                               |
+| `npm run db:seed`           | Idempotently seed the empty demo farm and default reference data |
 
 ## Environment Variables
 
