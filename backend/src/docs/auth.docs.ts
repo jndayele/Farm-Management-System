@@ -492,3 +492,129 @@ registerRoute({
     500: standardErrorResponses[500],
   },
 });
+
+const ForgotPasswordRequestSchema = openApiRegistry.register(
+  'ForgotPasswordRequest',
+  z
+    .object({
+      email: z.email().max(254),
+    })
+    .strict()
+    .openapi('ForgotPasswordRequest'),
+);
+
+const ResetPasswordRequestSchema = openApiRegistry.register(
+  'ResetPasswordRequest',
+  z
+    .object({
+      token: z
+        .string()
+        .min(20)
+        .max(200)
+        .regex(/^[A-Za-z0-9_-]+$/),
+      newPassword: z.string().min(10).max(128),
+    })
+    .strict()
+    .openapi('ResetPasswordRequest'),
+);
+
+registerRoute({
+  method: 'post',
+  path: `${API_PREFIX}/auth/forgot-password`,
+  tags: ['Auth'],
+  summary: 'Request a password reset email',
+  description:
+    'Public endpoint that always responds `202 Accepted` with the identical generic message (`"If an account exists for that email, a reset link has been sent."`) whether the email exists, is inactive, or is within the 60-second per-user cooldown (so account existence is never revealed). When an active user exists outside cooldown, that user older unused unexpired tokens are deleted, a new token is generated and stored only as its SHA-256 hash with expiry `PASSWORD_RESET_TTL_MINUTES`, `PASSWORD_RESET_REQUESTED` is audited, and the reset email is dispatched without blocking the response. The reset token, link, and user details are never returned in the response. Rate limited per IP.',
+  request: {
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: ForgotPasswordRequestSchema,
+          example: {
+            email: 'ama@accrafarms.example',
+          },
+        },
+      },
+    },
+  },
+  responses: {
+    202: {
+      description:
+        'Generic acknowledgement (identical for known, unknown, inactive, or throttled emails)',
+      content: {
+        'application/json': {
+          schema: successResponseSchema(MessageDataSchema),
+          example: {
+            success: true,
+            data: {
+              message: 'If an account exists for that email, a reset link has been sent.',
+            },
+          },
+        },
+      },
+    },
+    400: standardErrorResponses[400],
+    422: standardErrorResponses[422],
+    429: standardErrorResponses[429],
+    500: standardErrorResponses[500],
+  },
+});
+
+registerRoute({
+  method: 'post',
+  path: `${API_PREFIX}/auth/reset-password`,
+  tags: ['Auth'],
+  summary: 'Reset a password using a single-use reset token',
+  description:
+    'Public endpoint. Looks up the token by its SHA-256 hash. Every invalid token state (unknown, expired, already used, or inactive user) returns the identical generic `400 Bad Request` (`"Invalid or expired reset link"`), so callers cannot distinguish why the link failed. The token is single-use: once consumed, a second attempt with the same token returns `400`. `newPassword` must pass password policy; policy violations return `422` only after the token is verified valid and do NOT consume the token. On success, in a single transaction, the token is claimed (`usedAt`), `passwordHash` and `passwordChangedAt` are updated, lockout counters (`failedLoginAttempts`, `lockedUntil`) are reset, the user other reset tokens are deleted, all active refresh tokens are revoked, and `PASSWORD_RESET_COMPLETED` is audited. A password-changed notice email is sent without blocking. The response does not log the user in or set cookies. Rate limited per IP.',
+  request: {
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: ResetPasswordRequestSchema,
+          example: {
+            token: 'example_single_use_reset_token_value_12345',
+            newPassword: 'GoldenCocoaSeason2027!',
+          },
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Password reset succeeded; user must log in with the new password',
+      content: {
+        'application/json': {
+          schema: successResponseSchema(MessageDataSchema),
+          example: {
+            success: true,
+            data: {
+              message: 'Password has been reset. Please log in.',
+            },
+          },
+        },
+      },
+    },
+    400: {
+      description: 'Unknown, expired, already-used reset token or inactive user (generic message)',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+          example: {
+            success: false,
+            error: {
+              code: ERROR_CODES.BAD_REQUEST,
+              message: 'Invalid or expired reset link',
+              requestId: '550e8400-e29b-41d4-a716-446655440000',
+            },
+          },
+        },
+      },
+    },
+    422: standardErrorResponses[422],
+    429: standardErrorResponses[429],
+    500: standardErrorResponses[500],
+  },
+});

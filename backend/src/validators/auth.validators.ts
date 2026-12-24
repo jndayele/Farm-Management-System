@@ -40,7 +40,26 @@ export const changePasswordSchema = z
   })
   .strict();
 
+export const forgotPasswordSchema = z
+  .object({
+    email: emailSchema,
+  })
+  .strict();
+
+export const resetPasswordSchema = z
+  .object({
+    token: z
+      .string({ error: 'Reset token is required' })
+      .min(20, { error: 'Invalid reset token' })
+      .max(200, { error: 'Invalid reset token' })
+      .regex(/^[A-Za-z0-9_-]+$/, { error: 'Invalid reset token' }),
+    newPassword: passwordSchema,
+  })
+  .strict();
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RefreshInput = z.infer<typeof refreshSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

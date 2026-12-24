@@ -239,6 +239,8 @@ Authentication uses HTTP-only cookies only (`fms_access` scoped to `/`, `fms_ref
 | `POST` | `/api/v1/auth/refresh`         | Cookie + CSRF | Rotate refresh cookie and issue a fresh access cookie and CSRF     |
 | `POST` | `/api/v1/auth/logout-all`      | Cookie + CSRF | Revoke every refresh token family for the user and clear cookies   |
 | `POST` | `/api/v1/auth/change-password` | Cookie + CSRF | Change password, revoke other sessions, keep current session live  |
+| `POST` | `/api/v1/auth/forgot-password` | Public        | Request a single-use password reset email (generic `202` response) |
+| `POST` | `/api/v1/auth/reset-password`  | Public        | Reset password with single-use token and revoke all sessions       |
 
 After `LOGIN_MAX_FAILED_ATTEMPTS` consecutive failed logins (default `5`), the account is locked for `LOGIN_LOCK_MINUTES` minutes (default `15`) and returns `429 RATE_LIMITED`. Unknown email, wrong password, and inactive account all return the same generic `401` (`"Invalid email or password"`).
 
@@ -280,4 +282,22 @@ curl -i -b jar.txt "$BASE/auth/me"
 CSRF_TOKEN=$(awk '$6 == "fms_csrf" { print $7 }' jar.txt)
 curl -i -c jar.txt -b jar.txt -X POST "$BASE/auth/refresh" \
   -H "X-CSRF-Token: $CSRF_TOKEN"
+```
+
+### Password Reset Flow
+
+- `POST /api/v1/auth/forgot-password` always returns `202` with `{ "message": "If an account exists for that email, a reset link has been sent." }` (60-second per-user cooldown; email sent asynchronously).
+- In local development with `EMAIL_PROVIDER=console`, the full reset link is printed in the API server log by `email-console-provider`.
+- `POST /api/v1/auth/reset-password` accepts `{ "token", "newPassword" }`. Tokens are single-use, stored only as SHA-256 hashes, expire after `PASSWORD_RESET_TTL_MINUTES`, revoke all active refresh token families, clear lockout counters, and do not log the user in. Invalid, expired, reused, or inactive-user tokens all return `400` (`"Invalid or expired reset link"`).
+
+```bash
+# Request reset link (in development, copy the token from the server log)
+curl -i -X POST "$BASE/auth/forgot-password" \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "ama@accrafarms.example" }'
+
+# Complete reset (single-use; does not set cookies)
+curl -i -X POST "$BASE/auth/reset-password" \
+  -H "Content-Type: application/json" \
+  -d '{ "token": "<token-from-log>", "newPassword": "GoldenCocoaSeason2027!" }'
 ```

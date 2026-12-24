@@ -4,6 +4,7 @@ import { COOKIE_NAMES } from '../constants/auth.js';
 import { requireAuthenticatedUser } from '../middlewares/authenticate.js';
 import { getValidated } from '../middlewares/validate.js';
 import * as authService from '../services/auth/auth.service.js';
+import * as passwordResetService from '../services/auth/passwordReset.service.js';
 import {
   clearAuthCookies,
   readCsrfCookie,
@@ -16,11 +17,15 @@ import { getRequestContext } from '../utils/requestContext.js';
 import { sendCreated, sendNoContent, sendSuccess } from '../utils/response.js';
 import type {
   ChangePasswordInput,
+  ForgotPasswordInput,
   LoginInput,
   RegisterInput,
+  ResetPasswordInput,
 } from '../validators/auth.validators.js';
 
 const INVALID_SESSION_MESSAGE = 'Invalid or expired session';
+const FORGOT_PASSWORD_MESSAGE = 'If an account exists for that email, a reset link has been sent.';
+const RESET_PASSWORD_MESSAGE = 'Password has been reset. Please log in.';
 
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -122,4 +127,18 @@ export async function changePassword(req: Request, res: Response): Promise<void>
 
   await authService.changePassword(authUser, input, getRequestContext(req));
   sendSuccess(res, { message: 'Password changed' });
+}
+
+export async function forgotPassword(req: Request, res: Response): Promise<void> {
+  const input = getValidated<ForgotPasswordInput>(req, 'body');
+  await passwordResetService.requestReset(input, getRequestContext(req));
+
+  sendSuccess(res, { message: FORGOT_PASSWORD_MESSAGE }, { status: 202 });
+}
+
+export async function resetPassword(req: Request, res: Response): Promise<void> {
+  const input = getValidated<ResetPasswordInput>(req, 'body');
+  await passwordResetService.completeReset(input, getRequestContext(req));
+
+  sendSuccess(res, { message: RESET_PASSWORD_MESSAGE });
 }

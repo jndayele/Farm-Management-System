@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import {
   changePassword,
+  forgotPassword,
   login,
   logout,
   logoutAll,
   me,
   refresh,
   register,
+  resetPassword,
 } from '../controllers/auth.controller.js';
 import { authenticate } from '../middlewares/authenticate.js';
 import { csrfProtection } from '../middlewares/csrf.js';
@@ -14,9 +16,11 @@ import { createAuthRateLimiter } from '../middlewares/rateLimit.js';
 import { validate } from '../middlewares/validate.js';
 import {
   changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
+  resetPasswordSchema,
 } from '../validators/auth.validators.js';
 
 export function createAuthRouter(): Router {
@@ -46,6 +50,18 @@ export function createAuthRouter(): Router {
     createAuthRateLimiter('change-password'),
     validate({ body: changePasswordSchema }),
     changePassword,
+  );
+  router.post(
+    '/forgot-password',
+    createAuthRateLimiter('forgot-password'),
+    validate({ body: forgotPasswordSchema }),
+    forgotPassword,
+  );
+  router.post(
+    '/reset-password',
+    createAuthRateLimiter('reset-password'),
+    validate({ body: resetPasswordSchema }),
+    resetPassword,
   );
 
   return router;
