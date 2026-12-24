@@ -11,9 +11,16 @@ import {
   setAuthCookies,
 } from '../utils/cookies.js';
 import { generateCsrfToken } from '../utils/csrf.js';
+import { UnauthorizedError } from '../utils/errors.js';
 import { getRequestContext } from '../utils/requestContext.js';
 import { sendCreated, sendNoContent, sendSuccess } from '../utils/response.js';
-import type { LoginInput, RegisterInput } from '../validators/auth.validators.js';
+import type {
+  ChangePasswordInput,
+  LoginInput,
+  RegisterInput,
+} from '../validators/auth.validators.js';
+
+const INVALID_SESSION_MESSAGE = 'Invalid or expired session';
 
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -82,4 +89,37 @@ export async function logout(req: Request, res: Response): Promise<void> {
 
   clearAuthCookies(res);
   sendNoContent(res);
+}
+
+export async function refresh(req: Request, res: Response): Promise<void> {
+  const refreshToken = readRefreshCookie(req);
+
+  try {
+    const result = await authService.refreshSession(refreshToken, getRequestContext(req));
+    setAuthCookies(res, result.tokens);
+    sendSuccess(res, {
+      user: result.user,
+      farm: result.farm,
+      csrfToken: result.tokens.csrfToken,
+    });
+  } catch {
+    clearAuthCookies(res);
+    throw new UnauthorizedError(INVALID_SESSION_MESSAGE);
+  }
+}
+
+export async function logoutAll(req: Request, res: Response): Promise<void> {
+  const authUser = requireAuthenticatedUser(req);
+  await authService.logoutAll(authUser, getRequestContext(req));
+
+  clearAuthCookies(res);
+  sendNoContent(res);
+}
+
+export async function changePassword(req: Request, res: Response): Promise<void> {
+  const authUser = requireAuthenticatedUser(req);
+  const input = getValidated<ChangePasswordInput>(req, 'body');
+
+  await authService.changePassword(authUser, input, getRequestContext(req));
+  sendSuccess(res, { message: 'Password changed' });
 }

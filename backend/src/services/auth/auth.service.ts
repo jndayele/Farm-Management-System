@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, UserRole } from '@prisma/client';
 import { getPrisma } from '../../config/database.js';
 import { getEnv } from '../../config/env.js';
+import { createLogger } from '../../config/logger.js';
 import { tenantDb } from '../../config/tenantDatabase.js';
 import { AUDIT_ACTIONS } from '../../constants/auditActions.js';
 import { type Permission, ROLE_PERMISSIONS } from '../../constants/permissions.js';
 import type { AuthCookieTokens } from '../../utils/cookies.js';
 import { sha256Hex } from '../../utils/crypto.js';
 import { generateCsrfToken } from '../../utils/csrf.js';
-import { ConflictError, TooManyRequestsError, UnauthorizedError } from '../../utils/errors.js';
+import {
+  ConflictError,
+  TooManyRequestsError,
+  UnauthorizedError,
+  ValidationError,
+} from '../../utils/errors.js';
 import type { AuthUser } from '../../utils/policies.js';
 import type { RequestContext } from '../../utils/requestContext.js';
 import {
@@ -17,9 +23,14 @@ import {
   toPublicFarm,
   toPublicUser,
 } from '../../utils/serializers.js';
-import type { LoginInput, RegisterInput } from '../../validators/auth.validators.js';
+import type {
+  ChangePasswordInput,
+  LoginInput,
+  RegisterInput,
+} from '../../validators/auth.validators.js';
 import { assertPasswordAcceptable } from '../../validators/password.js';
 import { recordAudit, recordAuditSafe } from '../audit.service.js';
+import { getEmailService } from '../email/email.service.js';
 import { bootstrapFarmDefaults } from '../farmBootstrap.service.js';
 import { signAccessToken } from './accessToken.service.js';
 import {
@@ -28,7 +39,14 @@ import {
   verifyAgainstDummy,
   verifyPassword,
 } from './password.service.js';
-import { issueRefreshToken, revokeRefreshToken } from './refreshToken.service.js';
+import {
+  issueRefreshToken,
+  revokeAllUserSessions,
+  revokeRefreshToken,
+  rotateRefreshToken,
+} from './refreshToken.service.js';
+
+const authLogger = createLogger('auth-service');
 
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
 const ACCOUNT_LOCKED_MESSAGE = 'Too many failed attempts. Try again later.';
@@ -398,5 +416,174 @@ export async function logout(
       metadata: { familyId: revokedFamilyId },
       context,
     });
+  }
+}
+
+export async function refreshSession(
+  rawRefreshToken: string | undefined,
+  context: RequestContext,
+): Promise<AuthSessionResult> {
+  if (!rawRefreshToken) {
+    throw new UnauthorizedError(INVALID_SESSION_MESSAGE);
+  }
+
+  const rotated = await rotateRefreshToken(rawRefreshToken, context);
+
+  const user = await tenantDb(rotated.user.farmId).user.findUnique({
+    where: { id: rotated.user.id },
+    include: { farm: true },
+  });
+
+  if (user === null || !user.isActive) {
+    throw new UnauthorizedError(INVALID_SESSION_MESSAGE);
+  }
+
+  const accessToken = await signAccessToken({
+    userId: user.id,
+    farmId: user.farmId,
+    role: user.role,
+    sessionId: rotated.familyId,
+  });
+
+  const csrfToken = generateCsrfToken();
+
+  await recordAuditSafe({
+    action: AUDIT_ACTIONS.TOKEN_REFRESHED,
+    farmId: user.farmId,
+    userId: user.id,
+    entityType: 'RefreshToken',
+    entityId: null,
+    metadata: { familyId: rotated.familyId },
+    context,
+  });
+
+  return {
+    user: toPublicUser(user),
+    farm: toPublicFarm(user.farm),
+    tokens: {
+      accessToken,
+      refreshToken: rotated.token,
+      csrfToken,
+    },
+  };
+}
+
+export async function logoutAll(authUser: AuthUser, context: RequestContext): Promise<void> {
+  const revokedCount = await revokeAllUserSessions(authUser.id);
+
+  await recordAuditSafe({
+    action: AUDIT_ACTIONS.LOGOUT_ALL,
+    farmId: authUser.farmId,
+    userId: authUser.id,
+    entityType: 'User',
+    entityId: authUser.id,
+    metadata: { revokedCount },
+    context,
+  });
+}
+
+export async function changePassword(
+  authUser: AuthUser,
+  input: ChangePasswordInput,
+  context: RequestContext,
+): Promise<void> {
+  const user = await tenantDb(authUser.farmId).user.findUnique({
+    where: { id: authUser.id },
+  });
+
+  if (user === null || !user.isActive) {
+    throw new UnauthorizedError(INVALID_SESSION_MESSAGE);
+  }
+
+  const isCurrentValid = await verifyPassword(user.passwordHash, input.currentPassword);
+  if (!isCurrentValid) {
+    await recordAuditSafe({
+      action: AUDIT_ACTIONS.PASSWORD_CHANGE_FAILED,
+      farmId: user.farmId,
+      userId: user.id,
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { reason: 'incorrect_current_password' },
+      context,
+    });
+    throw new ValidationError('Current password is incorrect', [
+      { path: 'currentPassword', message: 'Current password is incorrect' },
+    ]);
+  }
+
+  if (input.newPassword === input.currentPassword) {
+    throw new ValidationError('Password is not acceptable', [
+      { path: 'newPassword', message: 'New password must differ from the current password' },
+    ]);
+  }
+
+  try {
+    assertPasswordAcceptable(input.newPassword, {
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+    });
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      throw new ValidationError(
+        error.message,
+        error.details?.map((detail) => ({
+          ...detail,
+          path: detail.path === 'password' ? 'newPassword' : detail.path,
+        })),
+      );
+    }
+    throw error;
+  }
+
+  const newPasswordHash = await hashPassword(input.newPassword);
+  const now = new Date();
+
+  await tenantDb(authUser.farmId).$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: newPasswordHash,
+        passwordChangedAt: now,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+    });
+
+    await recordAudit(
+      {
+        action: AUDIT_ACTIONS.PASSWORD_CHANGED,
+        farmId: user.farmId,
+        userId: user.id,
+        entityType: 'User',
+        entityId: user.id,
+        metadata: { sessionId: authUser.sessionId },
+        context,
+      },
+      tx,
+    );
+  });
+
+  await revokeAllUserSessions(user.id, { exceptFamilyId: authUser.sessionId });
+
+  try {
+    void getEmailService()
+      .sendPasswordChangedEmail({
+        to: user.email,
+        firstName: user.firstName,
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Unknown error';
+        authLogger.warn(
+          { userId: user.id, farmId: user.farmId, error: message },
+          'Failed to send password changed email',
+        );
+      });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    authLogger.warn(
+      { userId: user.id, farmId: user.farmId, error: message },
+      'Failed to send password changed email',
+    );
   }
 }

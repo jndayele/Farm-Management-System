@@ -25,5 +25,22 @@ export const loginSchema = z
   })
   .strict();
 
+export const refreshSchema = z.preprocess(
+  (val) => (val === undefined ? {} : val),
+  z.object({}).strict(),
+);
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z
+      .string({ error: 'Current password is required' })
+      .min(1, { error: 'Current password is required' })
+      .max(128, { error: 'Current password must be at most 128 characters' }),
+    newPassword: passwordSchema,
+  })
+  .strict();
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type RefreshInput = z.infer<typeof refreshSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

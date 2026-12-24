@@ -230,12 +230,15 @@ backend/
 
 Authentication uses HTTP-only cookies only (`fms_access` scoped to `/`, `fms_refresh` scoped to `/api/v1/auth`). The double-submit CSRF cookie (`fms_csrf`, readable by JavaScript) is also returned in JSON bodies (`csrfToken`) so cross-site frontends can attach it as the `X-CSRF-Token` header on unsafe authenticated requests.
 
-| Method | Path                    | Auth     | Purpose                                                            |
-| ------ | ----------------------- | -------- | ------------------------------------------------------------------ |
-| `POST` | `/api/v1/auth/register` | Public   | Atomically create a farm, its `OWNER`, and default setup data      |
-| `POST` | `/api/v1/auth/login`    | Public   | Authenticate with email/password (locks after repeated failures)   |
-| `GET`  | `/api/v1/auth/me`       | Cookie   | Return current user, farm, role permissions, and `csrfToken`       |
-| `POST` | `/api/v1/auth/logout`   | Optional | Revoke the refresh token family (if present) and clear all cookies |
+| Method | Path                           | Auth          | Purpose                                                            |
+| ------ | ------------------------------ | ------------- | ------------------------------------------------------------------ |
+| `POST` | `/api/v1/auth/register`        | Public        | Atomically create a farm, its `OWNER`, and default setup data      |
+| `POST` | `/api/v1/auth/login`           | Public        | Authenticate with email/password (locks after repeated failures)   |
+| `GET`  | `/api/v1/auth/me`              | Cookie        | Return current user, farm, role permissions, and `csrfToken`       |
+| `POST` | `/api/v1/auth/logout`          | Optional      | Revoke the refresh token family (if present) and clear all cookies |
+| `POST` | `/api/v1/auth/refresh`         | Cookie + CSRF | Rotate refresh cookie and issue a fresh access cookie and CSRF     |
+| `POST` | `/api/v1/auth/logout-all`      | Cookie + CSRF | Revoke every refresh token family for the user and clear cookies   |
+| `POST` | `/api/v1/auth/change-password` | Cookie + CSRF | Change password, revoke other sessions, keep current session live  |
 
 After `LOGIN_MAX_FAILED_ATTEMPTS` consecutive failed logins (default `5`), the account is locked for `LOGIN_LOCK_MINUTES` minutes (default `15`) and returns `429 RATE_LIMITED`. Unknown email, wrong password, and inactive account all return the same generic `401` (`"Invalid email or password"`).
 
@@ -272,4 +275,9 @@ curl -i -c jar.txt -X POST "$BASE/auth/login" \
 
 # 5. Confirm active session again
 curl -i -b jar.txt "$BASE/auth/me"
+
+# 6. Refresh the session (send X-CSRF-Token matching the fms_csrf cookie / csrfToken JSON field)
+CSRF_TOKEN=$(awk '$6 == "fms_csrf" { print $7 }' jar.txt)
+curl -i -c jar.txt -b jar.txt -X POST "$BASE/auth/refresh" \
+  -H "X-CSRF-Token: $CSRF_TOKEN"
 ```

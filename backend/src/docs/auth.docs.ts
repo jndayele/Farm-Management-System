@@ -324,3 +324,171 @@ registerRoute({
     500: standardErrorResponses[500],
   },
 });
+
+const ChangePasswordRequestSchema = openApiRegistry.register(
+  'ChangePasswordRequest',
+  z
+    .object({
+      currentPassword: z.string().min(1).max(128),
+      newPassword: z.string().min(10).max(128),
+    })
+    .strict()
+    .openapi('ChangePasswordRequest'),
+);
+
+const MessageDataSchema = z.object({
+  message: z.string(),
+});
+
+registerRoute({
+  method: 'post',
+  path: `${API_PREFIX}/auth/refresh`,
+  tags: ['Auth'],
+  summary: 'Rotate the refresh token and issue a new access token',
+  description:
+    'Requires the `fms_refresh` HTTP-only cookie and the double-submit `X-CSRF-Token` header matching `fms_csrf` (does not require `fms_access`). Body must be empty or `{}`. Rotates the refresh token within the same family, checks reuse detection (with a 10-second grace window for concurrent refreshes; replay after grace revokes the entire family and records `TOKEN_REUSE_DETECTED`), re-reads user `role` and `isActive` from the database, sets new `fms_access`, `fms_refresh`, and `fms_csrf` cookies, records `TOKEN_REFRESHED`, and returns `{ user, farm, csrfToken }`. On any failure, clears all auth cookies and returns generic `401` (`"Invalid or expired session"`). Rate limited per IP.',
+  security: [{ csrfToken: [] }],
+  request: {
+    body: {
+      required: false,
+      content: {
+        'application/json': {
+          schema: z.object({}).strict(),
+          example: {},
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Session rotated; new auth cookies issued',
+      headers: {
+        'Set-Cookie': {
+          description:
+            'Sets rotated `fms_access` (HttpOnly; Path=/), `fms_refresh` (HttpOnly; Path=/api/v1/auth), and `fms_csrf` (Path=/).',
+          schema: { type: 'string' },
+        },
+      },
+      content: {
+        'application/json': {
+          schema: successResponseSchema(AuthSessionDataSchema),
+          example: {
+            success: true,
+            data: {
+              user: exampleUser,
+              farm: exampleFarm,
+              csrfToken: exampleCsrfToken,
+            },
+          },
+        },
+      },
+    },
+    401: {
+      description: 'Missing, invalid, expired, revoked, or reused refresh cookie (cookies cleared)',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+          example: {
+            success: false,
+            error: {
+              code: ERROR_CODES.UNAUTHORIZED,
+              message: 'Invalid or expired session',
+              requestId: '550e8400-e29b-41d4-a716-446655440000',
+            },
+          },
+        },
+      },
+    },
+    403: standardErrorResponses[403],
+    422: standardErrorResponses[422],
+    429: standardErrorResponses[429],
+    500: standardErrorResponses[500],
+  },
+});
+
+registerRoute({
+  method: 'post',
+  path: `${API_PREFIX}/auth/logout-all`,
+  tags: ['Auth'],
+  summary: 'Log out from all devices and revoke all refresh token families',
+  description:
+    'Requires a valid `fms_access` cookie and `X-CSRF-Token` header. Revokes every active refresh token for the authenticated user across all sessions, clears all auth cookies, records a `LOGOUT_ALL` audit entry, and responds `204 No Content`.',
+  security: [{ cookieAuth: [], csrfToken: [] }],
+  responses: {
+    204: {
+      description: 'All sessions revoked; auth cookies cleared',
+      headers: {
+        'Set-Cookie': {
+          description: 'Clears `fms_access`, `fms_refresh`, and `fms_csrf` cookies.',
+          schema: { type: 'string' },
+        },
+      },
+    },
+    401: standardErrorResponses[401],
+    403: standardErrorResponses[403],
+    429: standardErrorResponses[429],
+    500: standardErrorResponses[500],
+  },
+});
+
+registerRoute({
+  method: 'post',
+  path: `${API_PREFIX}/auth/change-password`,
+  tags: ['Auth'],
+  summary: 'Change the authenticated user password',
+  description:
+    'Requires a valid `fms_access` cookie and `X-CSRF-Token` header. Verifies `currentPassword` (wrong value returns `422` on path `currentPassword` so clients do not treat it as an expired session), validates `newPassword` against policy and ensures it differs from `currentPassword`, updates `passwordHash` and `passwordChangedAt`, resets lockout counters, records `PASSWORD_CHANGED` in the same transaction, revokes all OTHER refresh token families while keeping the current session active, and sends a non-blocking password-changed notice email. Rate limited per IP.',
+  security: [{ cookieAuth: [], csrfToken: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: ChangePasswordRequestSchema,
+          example: {
+            currentPassword: 'SavannaHarvest2026!',
+            newPassword: 'GoldenCocoaSeason2027!',
+          },
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Password changed successfully',
+      content: {
+        'application/json': {
+          schema: successResponseSchema(MessageDataSchema),
+          example: {
+            success: true,
+            data: {
+              message: 'Password changed',
+            },
+          },
+        },
+      },
+    },
+    400: standardErrorResponses[400],
+    401: standardErrorResponses[401],
+    403: standardErrorResponses[403],
+    422: {
+      description: 'Incorrect current password or unacceptable new password',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+          example: {
+            success: false,
+            error: {
+              code: ERROR_CODES.VALIDATION_ERROR,
+              message: 'Current password is incorrect',
+              details: [{ path: 'currentPassword', message: 'Current password is incorrect' }],
+              requestId: '550e8400-e29b-41d4-a716-446655440000',
+            },
+          },
+        },
+      },
+    },
+    429: standardErrorResponses[429],
+    500: standardErrorResponses[500],
+  },
+});
