@@ -11,6 +11,14 @@ openApiRegistry.registerComponent('securitySchemes', 'cookieAuth', {
   description: 'HTTP-only access token cookie issued on login.',
 });
 
+openApiRegistry.registerComponent('securitySchemes', 'csrfToken', {
+  type: 'apiKey',
+  in: 'header',
+  name: 'X-CSRF-Token',
+  description:
+    'Double-submit CSRF token matching the fms_csrf cookie. Required on unsafe methods (POST, PUT, PATCH, DELETE) on authenticated route groups; safe methods do not require it.',
+});
+
 const errorCodeValues = Object.values(ERROR_CODES) as [ErrorCode, ...ErrorCode[]];
 
 export const ErrorDetailSchema = z

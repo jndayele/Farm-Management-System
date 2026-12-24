@@ -6,8 +6,10 @@ import { pinoHttp } from 'pino-http';
 import { getEnv } from './config/env.js';
 import { logger } from './config/logger.js';
 import { mountSwagger } from './config/swagger.js';
+import { originCheck } from './middlewares/csrf.js';
 import { errorHandlerMiddleware } from './middlewares/errorHandler.js';
 import { notFoundMiddleware } from './middlewares/notFound.js';
+import { createGlobalRateLimiter } from './middlewares/rateLimit.js';
 import { requestIdMiddleware } from './middlewares/requestId.js';
 import { registerRoutes } from './routes/index.js';
 
@@ -69,6 +71,9 @@ export function createApp(): Express {
       optionsSuccessStatus: 204,
     }),
   );
+
+  app.use(createGlobalRateLimiter());
+  app.use(originCheck);
 
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));

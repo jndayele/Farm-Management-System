@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Router, type Request, type Response } from 'express';
 import { APP_NAME } from '../constants/app.js';
 import { sendSuccess } from '../utils/response.js';
+import { authRouter } from './auth.routes.js';
 
 interface PackageJson {
   version?: string;
@@ -21,3 +22,5 @@ apiV1Router.get('/', (_req: Request, res: Response) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+apiV1Router.use('/auth', authRouter);

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import '../docs/common.js';
+import '../docs/auth.docs.js';
 import '../docs/health.docs.js';
 import { openApiRegistry } from '../docs/registry.js';
 import { getEnv } from './env.js';
@@ -34,7 +35,10 @@ export function generateOpenApiDocument(): OpenApiDocument {
         'Multi-tenant Farm Management System REST API. All monetary amounts default to Ghana Cedis (GH₵ / GHS). Protected endpoints use HTTP-only cookie-based JWT authentication (`cookieAuth`). All responses follow the standard envelope: `{ success: true, data, meta? }` on success and `{ success: false, error: { code, message, details?, requestId } }` on error.',
     },
     servers: [{ url: env.APP_URL }],
-    tags: [{ name: 'System', description: 'Liveness, readiness, and API metadata endpoints' }],
+    tags: [
+      { name: 'System', description: 'Liveness, readiness, and API metadata endpoints' },
+      { name: 'Auth', description: 'Authentication, registration, and session endpoints' },
+    ],
   });
 
   return cachedDocument;

@@ -9,3 +9,5 @@ process.env['LOG_LEVEL'] ??= 'silent';
 process.env['ARGON2_MEMORY_KIB'] ??= '4096';
 process.env['ARGON2_TIME_COST'] ??= '1';
 process.env['ARGON2_PARALLELISM'] ??= '1';
+process.env['RATE_LIMIT_MAX'] ??= '100000';
+process.env['AUTH_RATE_LIMIT_MAX'] ??= '100000';
